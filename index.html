@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>角柱を回して学ぼう</title>
+<style>
+  body { text-align:center; font-family:sans-serif; background:#f7f7fb; }
+  canvas { background:white; border:1px solid #ccc; margin-top:10px; }
+  button { margin:5px; padding:8px 14px; font-size:18px; }
+</style>
+</head>
+<body>
+
+<h2>角柱を回して学ぼう</h2>
+<p>ボタンで切り替え、ドラッグで上下左右に回転します。</p>
+
+<button onclick="setSides(3)">角柱①</button>
+<button onclick="setSides(4)">角柱②</button>
+<button onclick="setSides(5)">角柱③</button>
+<button onclick="setSides(6)">角柱④</button>
+<button onclick="setCylinder()">円柱</button>
+
+<canvas id="cv" width="500" height="400"></canvas>
+
+<script>
+const canvas = document.getElementById("cv");
+const ctx = canvas.getContext("2d");
+
+let sides = 3;
+let isCylinder = false;
+let rotX = 0;
+let rotY = 0;
+let dragging = false;
+let lastX = 0;
+let lastY = 0;
+
+function setSides(n){
+  isCylinder = false;
+  sides = n;
+  draw();
+}
+
+function setCylinder(){
+  isCylinder = true;
+  draw();
+}
+
+canvas.addEventListener("mousedown", e=>{
+  dragging = true;
+  lastX = e.offsetX;
+  lastY = e.offsetY;
+});
+canvas.addEventListener("mouseup", ()=>dragging=false);
+canvas.addEventListener("mousemove", e=>{
+  if(dragging){
+    rotY += (e.offsetX - lastX) * 0.01;
+    rotX -= (e.offsetY - lastY) * 0.01;
+    lastX = e.offsetX;
+    lastY = e.offsetY;
+    draw();
+  }
+});
+
+function rotate3D(p){
+  let [x,y,z] = p;
+
+  let cx = Math.cos(rotX), sx = Math.sin(rotX);
+  let y1 = y*cx - z*sx;
+  let z1 = y*sx + z*cx;
+
+  let cy = Math.cos(rotY), sy = Math.sin(rotY);
+  let x2 = x*cy + z1*sy;
+  let z2 = -x*sy + z1*cy;
+
+  return [x2,y1,z2];
+}
+
+function project(p){
+  let [x,y,z] = p;
+  return [250 + x, 200 + y, z];
+}
+
+function draw(){
+  ctx.clearRect(0,0,500,400);
+
+  if(isCylinder){
+    drawCylinder();
+    return;
+  }
+  ctx.clearRect(0,0,500,400);
+
+  const r=70;
+  const h=200;
+
+  let bottom3D=[];
+  let top3D=[];
+
+  for(let i=0;i<sides;i++){
+    let a=i*2*Math.PI/sides;
+    bottom3D.push([Math.cos(a)*r, Math.sin(a)*r, -h/2]);
+    top3D.push([Math.cos(a)*r, Math.sin(a)*r, h/2]);
+  }
+
+  let bottomR = bottom3D.map(p=>rotate3D(p));
+  let topR = top3D.map(p=>rotate3D(p));
+
+  // 側面（奥→手前）
+  let faces=[];
+  for(let i=0;i<sides;i++){
+    let j=(i+1)%sides;
+    let zAvg = (bottomR[i][2]+bottomR[j][2]+topR[i][2]+topR[j][2])/4;
+    faces.push({i,j,zAvg});
+  }
+  faces.sort((a,b)=>a.zAvg-b.zAvg);
+
+  // 側面塗り
+  faces.forEach(f=>{
+    let i=f.i, j=f.j;
+    let b1=project(bottomR[i]);
+    let b2=project(bottomR[j]);
+    let t1=project(topR[i]);
+    let t2=project(topR[j]);
+
+    ctx.beginPath();
+    ctx.moveTo(b1[0],b1[1]);
+    ctx.lineTo(t1[0],t1[1]);
+    ctx.lineTo(t2[0],t2[1]);
+    ctx.lineTo(b2[0],b2[1]);
+    ctx.closePath();
+
+    ctx.fillStyle="#fff4c2";
+    ctx.fill();
+  });
+
+  // 底面と上面
+  let bottom = bottomR.map(p=>project(p));
+  let top = topR.map(p=>project(p));
+
+  // 塗り
+  ctx.beginPath();
+  bottom.forEach((p,i)=>{if(i==0)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1]);});
+  ctx.closePath();
+  ctx.fillStyle="#aee7ff";
+  ctx.fill();
+
+  ctx.beginPath();
+  top.forEach((p,i)=>{if(i==0)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1]);});
+  ctx.closePath();
+  ctx.fillStyle="#aee7ff";
+  ctx.fill();
+
+  // --- 線描画 ---
+  ctx.lineWidth=2;
+
+  // 背面線（薄い）
+  ctx.strokeStyle="rgba(0,0,0,0.25)";
+  for(let i=0;i<sides;i++){
+    let bZ = bottomR[i][2];
+    let tZ = topR[i][2];
+    if(bZ < 0 && tZ < 0){
+      let b=project(bottomR[i]);
+      let t=project(topR[i]);
+      ctx.beginPath();
+      ctx.moveTo(b[0],b[1]);
+      ctx.lineTo(t[0],t[1]);
+      ctx.stroke();
+    }
+  }
+
+  // 外側輪郭線は常に黒
+  ctx.strokeStyle="black";
+  ctx.lineWidth=3;
+
+  // 底面輪郭
+  ctx.beginPath();
+  bottom.forEach((p,i)=>{if(i==0)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1]);});
+  ctx.closePath();
+  ctx.stroke();
+
+  // 上面輪郭
+  ctx.beginPath();
+  top.forEach((p,i)=>{if(i==0)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1]);});
+  ctx.closePath();
+  ctx.stroke();
+
+  // 手前線（背面から出た瞬間すぐ黒になる）
+  for(let i=0;i<sides;i++){
+    let bZ = bottomR[i][2];
+    let tZ = topR[i][2];
+    if(bZ >= 0 || tZ >= 0){
+      let b=project(bottomR[i]);
+      let t=project(topR[i]);
+      ctx.beginPath();
+      ctx.moveTo(b[0],b[1]);
+      ctx.lineTo(t[0],t[1]);
+      ctx.stroke();
+    }
+  }
+
+  ctx.fillStyle="black";
+  ctx.fillText(`角柱（${sides}角形）`,20,30);
+}
+
+function drawCylinder(){
+  const r=70;
+  const h=200;
+
+  // 円柱も角柱と同じ回転を適用
+  const segments = 36;
+  let bottom3D=[];
+  let top3D=[];
+
+  for(let i=0;i<segments;i++){
+    let a=i*2*Math.PI/segments;
+    bottom3D.push([Math.cos(a)*r, Math.sin(a)*r, -h/2]);
+    top3D.push([Math.cos(a)*r, Math.sin(a)*r, h/2]);
+  }
+
+  let bottomR = bottom3D.map(p=>rotate3D(p));
+  let topR = top3D.map(p=>rotate3D(p));
+
+  // 側面塗り（奥→手前）
+  let faces=[];
+  for(let i=0;i<segments;i++){
+    let j=(i+1)%segments;
+    let zAvg = (bottomR[i][2]+bottomR[j][2]+topR[i][2]+topR[j][2])/4;
+    faces.push({i,j,zAvg});
+  }
+  faces.sort((a,b)=>a.zAvg-b.zAvg);
+
+  faces.forEach(f=>{
+    let i=f.i, j=f.j;
+    let b1=project(bottomR[i]);
+    let b2=project(bottomR[j]);
+    let t1=project(topR[i]);
+    let t2=project(topR[j]);
+
+    ctx.beginPath();
+    ctx.moveTo(b1[0],b1[1]);
+    ctx.lineTo(t1[0],t1[1]);
+    ctx.lineTo(t2[0],t2[1]);
+    ctx.lineTo(b2[0],b2[1]);
+    ctx.closePath();
+
+    ctx.fillStyle="#fff4c2";
+    ctx.fill();
+  });
+
+  // 底面・上面
+  let bottom = bottomR.map(p=>project(p));
+  let top = topR.map(p=>project(p));
+
+  // 塗り
+  ctx.beginPath();
+  bottom.forEach((p,i)=>{if(i==0)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1]);});
+  ctx.closePath();
+  ctx.fillStyle="#aee7ff";
+  ctx.fill();
+
+  ctx.beginPath();
+  top.forEach((p,i)=>{if(i==0)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1]);});
+  ctx.closePath();
+  ctx.fillStyle="#aee7ff";
+  ctx.fill();
+
+  // --- 線描画 ---
+  ctx.lineWidth=2;
+
+  // 円周輪郭線（外側は黒、縦線はうすく表示）
+
+  // 縦線（とても薄く）
+  ctx.strokeStyle="rgba(0,0,0,0.08)";
+  for(let i=0;i<segments;i+=3){
+    let b=project(bottomR[i]);
+    let t=project(topR[i]);
+    ctx.beginPath();
+    ctx.moveTo(b[0],b[1]);
+    ctx.lineTo(t[0],t[1]);
+    ctx.stroke();
+  }
+
+  // 外側輪郭線ははっきり黒
+  ctx.strokeStyle="black";
+
+  ctx.beginPath();
+  bottom.forEach((p,i)=>{if(i==0)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1]);});
+  ctx.closePath();
+  ctx.stroke();
+
+  ctx.beginPath();
+  top.forEach((p,i)=>{if(i==0)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1]);});
+  ctx.closePath();
+  ctx.stroke();
+
+  ctx.fillStyle="black";
+  ctx.fillText("円柱",20,30);
+}
+
+draw();
+</script>
+</body>
+</html>
